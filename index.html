@@ -55,6 +55,13 @@ input.field:focus{border-color:var(--acc)}
   <button class="btn" type="submit">Entra</button>
   <div class="note" id="pinMsg">Te lo chiede solo la prima volta su questo telefono.</div>
 </form>
+<form id="who" class="hide" style="position:fixed;inset:0;z-index:21;background:var(--bg);display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px">
+  <h1 style="font-size:36px;text-transform:uppercase">Come ti chiami?</h1>
+  <label class="lbl" for="whoName">Il tuo nome</label>
+  <input class="field" id="whoName" autocomplete="given-name" maxlength="40">
+  <button class="btn" type="submit">Registrati</button>
+  <div class="note">Il nome viene inviato al creatore dell'app, insieme a data e tipo di telefono, per sapere chi la usa. Nient'altro: posizione e giri restano sul tuo telefono.</div>
+</form>
 
 <style>
 #plan{position:fixed;left:10px;right:10px;top:calc(var(--top) + 10px);padding:12px;display:flex;flex-direction:column;gap:10px;max-height:calc(100% - 180px - var(--top) - var(--bot));overflow:auto}
@@ -124,6 +131,20 @@ input.field:focus{border-color:var(--acc)}
   <div class="field2"><span class="lbl">Chi avvisare all'arrivo</span><input class="field" id="pCName" placeholder="Nome (es. Papà)"><input class="field" id="pCPhone" placeholder="Numero con prefisso, es. 393401234567" inputmode="tel"></div>
   <button class="toggle" id="tCams" aria-pressed="true"><span>Avvisi autovelox</span><i></i></button>
   <button class="toggle" id="tVoice" aria-pressed="true"><span>Voce (anche nel casco Bluetooth)</span><i></i></button>
+  <details id="admin" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px">
+    <summary style="font-weight:600;cursor:pointer;min-height:24px">Creatore</summary>
+    <form id="admLock" style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+      <label class="lbl" for="admPin">Codice creatore</label>
+      <input class="field" id="admPin" type="password" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <button class="btn" type="submit">Apri</button>
+      <div class="note" id="admMsg"></div>
+    </form>
+    <div id="admBox" class="hide" style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+      <a class="btn" target="_blank" rel="noopener" href="https://docs.google.com/forms/d/1JKj-hU3isf2hGyAvfZ33VIA6v3QrwHWqDtcBDxJtwPs/edit#responses">Chi usa l'app</a>
+      <p class="note" style="margin:0">Si apre Google Moduli con l'elenco: nome, evento (registrazione o apertura del giorno), telefono e data. Lo vedi solo tu perché serve il tuo account Google.</p>
+      <button class="btn ghost" type="button" id="admOut" style="font-size:15px">Chiudi sezione creatore</button>
+    </div>
+  </details>
   <p class="note">Gli avvisi autovelox sono vietati in alcuni paesi (per esempio in Svizzera): spegnili prima di entrarci. Dati mappe e autovelox © OpenStreetMap.</p>
 </section>
 
@@ -243,11 +264,34 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 /* ---------- codice di accesso ---------- */
 const LOCK = 'ed352439dd36ce565361bea3fcd7c472f3fb6985272d5cbee29b21856a4ad101';
 async function sha(t) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); }
-if (store.get('cm_ok', '') === LOCK) $('lock').remove();
+/* registro accessi su Google Moduli (gratuito): lo vede solo il creatore */
+const FORM = { id: '1FAIpQLSddjRHuz371qKdel0bgQBevLXRvb-8cvnagPkKxJd5BC6TBjQ', name: 'entry.1567232165', evt: 'entry.1693814828', dev: 'entry.1466378677' };
+function device() {
+  const u = navigator.userAgent, m = /iPhone|iPad|Android|Windows|Macintosh|Linux/.exec(u);
+  const app = matchMedia('(display-mode: standalone)').matches || navigator.standalone ? ' · app Home' : ' · browser';
+  return (m ? m[0].replace('Macintosh', 'Mac') : 'altro') + app;
+}
+function logEvent(evt) {
+  const name = store.get('cm_name', '');
+  if (!FORM.id || !name) return;
+  const b = new URLSearchParams(); b.set(FORM.name, name); b.set(FORM.evt, evt); b.set(FORM.dev, device());
+  fetch('https://docs.google.com/forms/d/e/' + FORM.id + '/formResponse', { method: 'POST', mode: 'no-cors', body: b }).catch(() => {});
+}
+function afterUnlock() {
+  if (!store.get('cm_name', '')) { $('who').classList.remove('hide'); $('whoName').focus(); return; }
+  const today = new Date().toDateString();
+  if (store.get('cm_lastopen', '') !== today) { store.set('cm_lastopen', today); logEvent('apertura'); }
+}
+$('who').addEventListener('submit', (e) => {
+  e.preventDefault(); const n = $('whoName').value.trim(); if (!n) return;
+  store.set('cm_name', n); store.set('cm_lastopen', new Date().toDateString());
+  logEvent('registrazione'); $('who').classList.add('hide');
+});
+if (store.get('cm_ok', '') === LOCK) { $('lock').remove(); afterUnlock(); }
 else $('lock').addEventListener('submit', async (e) => {
   e.preventDefault();
   const h = await sha($('pin').value.trim().toLowerCase());
-  if (h === LOCK) { store.set('cm_ok', LOCK); $('lock').remove(); }
+  if (h === LOCK) { store.set('cm_ok', LOCK); $('lock').remove(); afterUnlock(); }
   else { $('pinMsg').textContent = 'Codice sbagliato, riprova.'; $('pin').value = ''; }
 });
 
@@ -687,6 +731,19 @@ $('moto').addEventListener('click', (e) => {
 for (const [id, k] of [['pName', 'name'], ['pCName', 'cname'], ['pCPhone', 'cphone']]) $(id).addEventListener('input', (e) => { P[k] = e.target.value; store.set('cm_profile', P); });
 $('tCams').onclick = () => { P.cams = !P.cams; store.set('cm_profile', P); renderMoto(); if (S.route) loadCams(); };
 $('tVoice').onclick = () => { P.voice = !P.voice; store.set('cm_profile', P); renderMoto(); };
+
+
+/* ---------- sezione creatore ---------- */
+const ADMIN = 'fa08d37eea2738f8b3eb049804ceba46cf1504c6370f4e0d0cc1301a38cbccd5';
+function renderAdmin() { const ok = store.get('cm_admin', '') === ADMIN; $('admLock').classList.toggle('hide', ok); $('admBox').classList.toggle('hide', !ok); }
+$('admLock').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const h = await sha($('admPin').value.trim().toLowerCase()); $('admPin').value = '';
+  if (h === ADMIN) { store.set('cm_admin', ADMIN); $('admMsg').textContent = ''; renderAdmin(); }
+  else $('admMsg').textContent = 'Codice sbagliato.';
+});
+$('admOut').onclick = () => { store.set('cm_admin', ''); renderAdmin(); };
+renderAdmin();
 
 /* ---------- schede ---------- */
 function showTab(t) {

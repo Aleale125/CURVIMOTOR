@@ -37,6 +37,7 @@ input.field{width:100%;height:46px;border-radius:12px;border:1px solid var(--lin
 input.field:focus{border-color:var(--acc)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 #map{position:fixed;inset:0}
+body::before{content:"";position:fixed;left:0;right:0;top:0;height:var(--top);background:var(--bg);z-index:8;pointer-events:none}
 .maplibregl-ctrl-attrib{font-size:10px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -68,7 +69,8 @@ input.field:focus{border-color:var(--acc)}
 .brand{display:flex;align-items:center;justify-content:space-between}
 .brand h1{font-size:26px;text-transform:uppercase;letter-spacing:1px}.brand h1 b{color:var(--acc)}
 .row{display:flex;gap:8px;align-items:center}
-.sug{display:flex;flex-direction:column;background:var(--card);border-radius:12px;overflow:hidden}
+.sug{display:flex;flex-direction:column;background:var(--card);border-radius:12px;overflow:auto;flex:none;max-height:300px;border:1px solid var(--line)}
+#plan>*{flex-shrink:0}
 .sug button{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);min-height:44px}
 .sug small{display:block;color:var(--mute)}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
@@ -79,21 +81,35 @@ input.field:focus{border-color:var(--acc)}
 .bars{display:flex;gap:4px;flex:1}.bars i{flex:1;height:9px;border-radius:5px;background:var(--line)}.bars i.on{background:var(--acc)}
 .note{font-size:13px;color:var(--mute)}
 .warn{font-size:13px;color:#F2D9A8;background:#3A2E1E;border-radius:10px;padding:8px 10px}
+#sum{display:none;flex:1;align-items:center;gap:8px;min-height:44px;text-align:left;width:100%;font-weight:600}
+#sum span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#plan.compact{gap:8px;padding:10px}
+#plan.compact .brand,#plan.compact .inrow,#plan.compact .sug,#plan.compact #btnFree{display:none!important}
+#plan.compact #rInfo{font-size:12px}
+#plan.compact #sum{display:flex}#plan.compact #sumRow{display:flex!important}
+#plan.compact .stats{grid-template-columns:repeat(5,minmax(0,1fr))}
+#plan.compact .stat{padding:6px 8px}#plan.compact .stat b{font-size:18px}
+#plan.compact .curvo{display:none}
+#plan.compact .chip{height:40px;font-size:13px}
+#plan.compact .btn{height:46px}
+.stat.cv{display:none}#plan.compact .stat.cv{display:block}
 </style>
 <section id="plan" class="card">
-  <div class="brand"><h1>Curvi<b>motor</b></h1><span class="note" id="netState"></span></div>
-  <div class="row"><input class="field" id="qFrom" placeholder="Partenza" autocomplete="off"><button class="icon" id="btnHere" aria-label="Usa la mia posizione"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button></div>
+  <div class="brand"><h1>Curvi<b>motor</b></h1><span class="note" id="netState"></span><button class="icon hide" id="btnReset" type="button" aria-label="Nuovo percorso" style="width:auto;padding:0 14px;border-radius:22px;font-size:13px;font-weight:600">✕ Nuovo</button></div>
+  <div id="sumRow" class="row" style="display:none"><button id="sum" type="button" aria-label="Modifica partenza e arrivo"><span id="sumT"></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button><button class="icon" id="btnReset2" type="button" aria-label="Nuovo percorso" style="width:44px;height:44px">✕</button></div>
+  <div class="row inrow"><input class="field" id="qFrom" placeholder="Partenza" autocomplete="off"><button class="icon" id="btnHere" aria-label="Usa la mia posizione"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button></div>
   <div class="sug hide" id="sugFrom"></div>
-  <div class="row"><input class="field" id="qTo" placeholder="Dove si va?" autocomplete="off"><button class="icon" id="btnSwap" aria-label="Inverti partenza e arrivo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg></button></div>
+  <div class="row inrow"><input class="field" id="qTo" placeholder="Dove si va?" autocomplete="off"><button class="icon" id="btnSwap" aria-label="Inverti partenza e arrivo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg></button></div>
   <div class="sug hide" id="sugTo"></div>
   <div class="chips" id="modes"><button class="chip on" data-m="pan">Panoramico</button><button class="chip" data-m="eco">Economico</button><button class="chip" data-m="bil">Bilanciato</button></div>
   <div id="result" class="hide" style="display:flex;flex-direction:column;gap:8px">
-    <div class="stats"><div class="stat"><b id="rKm">–</b><span>km</span></div><div class="stat"><b id="rTime">–</b><span>tempo</span></div><div class="stat"><b id="rCost">–</b><span>benzina</span></div><div class="stat"><b id="rCams">–</b><span>autovelox</span></div></div>
+    <div class="stats"><div class="stat"><b id="rKm">–</b><span>km</span></div><div class="stat"><b id="rTime">–</b><span>tempo</span></div><div class="stat"><b id="rCost">–</b><span>benzina</span></div><div class="stat"><b id="rCams">–</b><span>autovelox</span></div><div class="stat cv"><b id="rCv" style="color:var(--acc)">–</b><span>curve</span></div></div>
     <div class="curvo"><span class="cond" style="font-size:16px;text-transform:uppercase">Curvometro</span><div class="bars" id="rBars"></div><b class="cond" id="rScore" style="font-size:20px;color:var(--acc)">–</b></div>
     <div class="note" id="rInfo"></div>
-    <div class="row"><button class="btn" style="flex:1" id="btnGo">Parti</button><button class="btn ghost" id="btnSim" style="font-size:15px">Prova</button><button class="icon" id="btnDl" aria-label="Scarica il percorso per l'offline" style="width:50px;height:50px;border-radius:14px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button></div>
+    <div class="row"><button class="btn" style="flex:1" id="btnGo">Parti</button><button class="btn ghost" id="btnSim" style="font-size:15px">Prova</button><button class="icon" id="btnSave" aria-label="Salva tra i giri da fare" style="width:50px;height:50px;border-radius:14px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button><button class="icon" id="btnDl" aria-label="Scarica il percorso per l'offline" style="width:50px;height:50px;border-radius:14px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button></div>
     <div class="note" id="dlState"></div>
   </div>
+  <button class="btn ghost" id="btnFree" type="button" style="font-size:15px">Giro libero (senza meta) · cruscotto</button>
   <div class="note" id="planMsg"></div>
 </section>
 
@@ -117,7 +133,9 @@ input.field:focus{border-color:var(--acc)}
 </style>
 <section id="diario" class="panel hide">
   <h2>Il mio diario</h2>
-  <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="stat"><b id="dKm">0</b><span>km totali</span></div><div class="stat"><b id="dN">0</b><span>giri</span></div><div class="stat"><b id="dCost">€ 0</b><span>spesi</span></div></div>
+  <div class="chips" id="dTabs"><button class="chip on" data-d="done">Fatti</button><button class="chip" data-d="todo">Da fare</button></div>
+  <div id="dTodo" class="hide" style="display:flex;flex-direction:column;gap:8px"></div>
+  <div class="stats" id="dStats" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="stat"><b id="dKm">0</b><span>km totali</span></div><div class="stat"><b id="dN">0</b><span>giri</span></div><div class="stat"><b id="dCost">€ 0</b><span>spesi</span></div></div>
   <div id="trips" style="display:flex;flex-direction:column;gap:8px"></div>
 </section>
 
@@ -185,10 +203,45 @@ input.field:focus{border-color:var(--acc)}
   <button class="icon" id="btnMute" aria-label="Voce attiva o spenta"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 010 6"/></svg></button>
   <button class="icon" id="btnOffroad" aria-label="Prova: esci di strada" style="font:700 11px Inter">Esci</button>
 </div>
+<style>
+#dash{position:fixed;left:10px;right:10px;z-index:7;padding:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#dash div{background:var(--card);border-radius:12px;padding:8px}
+#dash b{display:block;font:800 24px 'Barlow Condensed',sans-serif;line-height:1.1}
+#dash span{font-size:11px;color:var(--mute)}
+#dash .big{grid-column:span 3;display:flex;align-items:baseline;gap:8px}
+#dash .big b{font-size:56px;color:var(--acc)}
+#dash .note{grid-column:span 3;background:none;padding:0}
+</style>
+<section id="dash" class="card hide" aria-live="off">
+  <div class="big"><b id="dV">0</b><span>km/h adesso</span></div>
+  <div><b id="dAvg">0</b><span>media km/h</span></div>
+  <div><b id="dMax">0</b><span>massima km/h</span></div>
+  <div><b id="dKm2">0</b><span>km fatti</span></div>
+  <div><b id="dAlt">–</b><span>altitudine m</span></div>
+  <div><b id="dUp">0</b><span>salita totale m</span></div>
+  <div><b id="dDown">0</b><span>discesa totale m</span></div>
+  <div><b id="dL">0</b><span>litri (stima)</span></div>
+  <div><b id="dEur">€ 0</b><span>spesa (stima)</span></div>
+  <div><b id="dKml">–</b><span>km/l (stima)</span></div>
+  <p class="note">Benzina stimata dal profilo moto, con più consumo in salita e ad alta velocità. Tocca il tachimetro per chiudere.</p>
+</section>
 <section id="navBot" class="hide">
   <div class="trio"><div><b id="nEta">–</b><span>arrivo</span></div><div><b id="nLeft">–</b><span>mancano</span></div><div><b id="nCurv" style="color:var(--acc)">–</b><span>curvometro</span></div></div>
   <div class="note" id="nInfo"></div>
   <button class="btn ghost" id="btnStop">Termina</button>
+</section>
+
+<style>
+#spot{position:fixed;left:10px;right:10px;bottom:calc(72px + var(--bot));z-index:7;padding:14px;display:flex;flex-direction:column;gap:8px}
+#spot b{font:700 21px 'Barlow Condensed',sans-serif}
+.spotMk{width:34px;height:34px;border-radius:17px;border:2px solid #fff;display:flex;align-items:center;justify-content:center;color:#1C1A17;box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:pointer}
+.spotMk.via{outline:3px solid var(--acc);outline-offset:2px}
+</style>
+<section id="spot" class="card hide">
+  <div class="note" id="spKind"></div>
+  <b id="spName"></b>
+  <div class="note" id="spInfo"></div>
+  <div class="row"><button class="btn" style="flex:1;font-size:16px" id="spAdd">Aggiungi al percorso</button><button class="btn ghost" id="spClose" style="font-size:15px">Chiudi</button></div>
 </section>
 
 <style>
@@ -324,6 +377,24 @@ map.on('load', () => {
 map.on('dragstart', () => { if (S.nav) S.follow = false; });
 const setData = (id, d) => { const s = map.getSource(id); if (s) s.setData(d); };
 
+
+/* ---------- posizione attuale sulla mappa (sempre visibile) ---------- */
+const hereEl = document.createElement('div');
+hereEl.style.cssText = 'width:18px;height:18px;border-radius:9px;background:#5B8FD9;border:3px solid #fff;box-shadow:0 0 0 6px rgba(91,143,217,.3)';
+const hereMk = new maplibregl.Marker({ element: hereEl });
+let hereFirst = true;
+function onHere(p) {
+  if (S.nav) return;
+  const ll = [p.coords.longitude, p.coords.latitude];
+  hereMk.setLngLat(ll).addTo(map);
+  if (!S.from || S.from.name === 'La mia posizione') {
+    S.from = { lon: ll[0], lat: ll[1], name: 'La mia posizione' };
+    if (!$('qFrom').value || $('qFrom').value === 'La mia posizione') $('qFrom').value = 'La mia posizione';
+  }
+  if (hereFirst) { hereFirst = false; if (!S.route) map.flyTo({ center: ll, zoom: 11 }); }
+}
+if ('geolocation' in navigator) navigator.geolocation.watchPosition(onHere, () => {}, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+
 /* ---------- rete ---------- */
 function netState() { $('netState').textContent = navigator.onLine ? '' : 'Offline'; }
 addEventListener('online', netState); addEventListener('offline', netState); netState();
@@ -342,17 +413,31 @@ function bindSearch(inp, box, key) {
     tm = setTimeout(async () => {
       try {
         const c = map.getCenter();
-        const j = await getJSON('https://photon.komoot.io/api/?limit=6&lat=' + c.lat + '&lon=' + c.lng + '&q=' + encodeURIComponent(q));
+        const j = await getJSON('https://photon.komoot.io/api/?limit=10&lat=' + c.lat + '&lon=' + c.lng + '&q=' + encodeURIComponent(q));
+        // prima città e paesi, poi vie e luoghi; province, regioni e laghi in fondo
+        const kind = (p) => {
+          if (p.osm_key === 'place' && /^(city|town)$/.test(p.osm_value)) return [0, 'Città'];
+          if (p.osm_key === 'place' && /^(village|suburb|hamlet|quarter|neighbourhood)$/.test(p.osm_value)) return [1, 'Paese o frazione'];
+          if (p.osm_key === 'highway' || p.type === 'street') return [2, 'Via'];
+          if (p.type === 'house') return [2, 'Indirizzo'];
+          if (p.osm_key === 'natural' || p.osm_value === 'water') return [5, 'Lago o luogo naturale'];
+          if (p.type === 'county') return [4, 'Provincia (area intera)'];
+          if (p.type === 'state') return [5, 'Regione (area intera)'];
+          if (p.type === 'country') return [6, 'Nazione'];
+          if (p.type === 'city' || p.type === 'district') return [1, 'Comune'];
+          return [3, 'Luogo'];
+        };
+        j.features = j.features.map((f) => Object.assign(f, { _k: kind(f.properties) })).sort((a, b) => a._k[0] - b._k[0]).slice(0, 6);
         box.innerHTML = j.features.map((f, i) => {
-          const p = f.properties, sub = [p.street, p.city || p.county, p.state, p.country].filter(Boolean).join(', ');
-          return '<button data-i="' + i + '">' + esc(p.name || p.street || q) + '<small>' + esc(sub) + '</small></button>';
+          const p = f.properties, sub = [f._k[1], p.street, p.city && p.city !== p.name ? p.city : '', p.county, p.state].filter(Boolean).join(' · ');
+          return '<button data-i="' + i + '">' + esc(p.name || p.street || q) + (p.housenumber ? ' ' + esc(p.housenumber) : '') + '<small>' + esc(sub) + '</small></button>';
         }).join('') || '<div class="note" style="padding:10px">Nessun risultato</div>';
         box.classList.remove('hide');
         box.onclick = (e) => {
           const b = e.target.closest('button'); if (!b) return;
           const f = j.features[+b.dataset.i], p = f.properties;
           S[key] = { lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], name: p.name || p.street || q };
-          inp.value = S[key].name; box.classList.add('hide'); inp.blur(); planRoute();
+          inp.value = S[key].name; box.classList.add('hide'); inp.blur(); S.via = []; planRoute();
         };
       } catch (e) { box.innerHTML = '<div class="note" style="padding:10px">Ricerca non disponibile (sei offline?)</div>'; box.classList.remove('hide'); }
     }, 350);
@@ -368,11 +453,29 @@ $('btnHere').onclick = () => {
     map.flyTo({ center: [S.from.lon, S.from.lat], zoom: 12 }); planRoute();
   }, () => { $('planMsg').textContent = 'Posizione non disponibile: consenti il GPS al browser.'; }, { enableHighAccuracy: true, timeout: 15000 });
 };
+$('sum').onclick = () => { $('plan').classList.remove('compact'); };
 $('btnSwap').onclick = () => { [S.from, S.to] = [S.to, S.from]; $('qFrom').value = S.from ? S.from.name : ''; $('qTo').value = S.to ? S.to.name : ''; planRoute(); };
 $('modes').onclick = (e) => {
   const b = e.target.closest('.chip'); if (!b) return;
   S.mode = b.dataset.m; for (const c of $('modes').children) c.classList.toggle('on', c === b); planRoute();
 };
+
+
+/* ---------- nuovo percorso: azzera tutto ---------- */
+function resetRoute() {
+  S.to = null; S.route = null; S.cams = []; S.via = []; clearSpots();
+  for (const id of ['route', 'cams', 'track', 'back']) setData(id, empty);
+  pinA.remove(); pinB.remove();
+  $('qTo').value = ''; $('result').classList.add('hide'); $('plan').classList.remove('compact');
+  $('sugFrom').classList.add('hide'); $('sugTo').classList.add('hide');
+  $('planMsg').textContent = ''; $('dlState').textContent = ''; $('btnReset').classList.add('hide');
+  store.set('cm_lastroute', null);
+  if (S.from && S.from.name !== 'La mia posizione') { S.from = null; $('qFrom').value = ''; }
+  $('qTo').focus();
+}
+$('btnReset').onclick = resetRoute; $('btnReset2').onclick = resetRoute;
+// i suggerimenti si chiudono quando esci dalla casella
+for (const [i, b] of [['qFrom', 'sugFrom'], ['qTo', 'sugTo']]) $(i).addEventListener('blur', () => setTimeout(() => $(b).classList.add('hide'), 250));
 
 /* ---------- calcolo percorso (Valhalla FOSSGIS, gratuito) ---------- */
 const MODES = {
@@ -383,7 +486,8 @@ const MODES = {
 async function valhalla(from, to, heading) {
   const loc0 = { lat: from.lat, lon: from.lon };
   if (heading != null) { loc0.heading = Math.round(heading); loc0.heading_tolerance = 60; }
-  const body = (costing) => ({ locations: [loc0, { lat: to.lat, lon: to.lon }], costing, costing_options: { [costing]: MODES[S.mode] },
+  const vias = (S.via || []).filter((v) => !v.passed).map((v) => ({ lat: v.lat, lon: v.lon, type: 'through' }));
+  const body = (costing) => ({ locations: [loc0, ...vias, { lat: to.lat, lon: to.lon }], costing, costing_options: { [costing]: MODES[S.mode] },
     directions_options: { language: 'it-IT', units: 'kilometers' } });
   const url = (b) => 'https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(b));
   try { return { j: await getJSON(url(body('motorcycle'))), moto: true }; }
@@ -392,6 +496,7 @@ async function valhalla(from, to, heading) {
 async function planRoute() {
   if (!S.from || !S.to) return;
   $('planMsg').textContent = 'Calcolo il percorso…'; $('result').classList.add('hide');
+  $('sugFrom').classList.add('hide'); $('sugTo').classList.add('hide');
   try {
     const { j, moto } = await valhalla(S.from, S.to);
     const leg = j.trip.legs[0];
@@ -399,7 +504,7 @@ async function planRoute() {
     useRoute(r, false);
     $('planMsg').textContent = moto ? '' : 'Profilo moto non disponibile ora: percorso calcolato come auto.';
     showResult();
-    loadCams();
+    loadCams(); loadSpots();
   } catch (e) {
     $('planMsg').textContent = navigator.onLine ? 'Percorso non trovato. Prova un altro punto o riprova tra poco.' : 'Sei offline: per un nuovo percorso serve internet. Puoi usare l’ultimo salvato.';
   }
@@ -424,7 +529,8 @@ function useRoute(r, fromCache) {
   pinA.setLngLat(r.shape[0]).addTo(map); pinB.setLngLat(r.shape[r.shape.length - 1]).addTo(map);
   if (!S.nav) {
     const b = new maplibregl.LngLatBounds(r.shape[0], r.shape[0]); r.shape.forEach((p) => b.extend(p));
-    map.fitBounds(b, { padding: { top: 380, bottom: 90, left: 40, right: 40 }, duration: fromCache ? 0 : 800 });
+    requestAnimationFrame(() => { const top = $('plan').getBoundingClientRect().bottom + 20;
+      map.fitBounds(b, { padding: { top, bottom: 100, left: 40, right: 40 }, duration: fromCache ? 0 : 800 }); });
   }
   if (!fromCache) saveLast();
 }
@@ -436,7 +542,10 @@ function showResult() {
   $('rCost').textContent = fmtEur(r.km / P.kml * P.price);
   $('rCams').textContent = S.cams.length;
   $('rBars').innerHTML = [1, 2, 3, 4, 5].map((n) => '<i class="' + (n <= r.score ? 'on' : '') + '"></i>').join('');
-  $('rScore').textContent = r.score + '/5';
+  $('rScore').textContent = r.score + '/5'; $('rCv').textContent = r.score + '/5';
+  $('sumT').textContent = (r.from.name || 'Partenza') + ' → ' + (r.to.name || 'Arrivo') + (S.via && S.via.length ? ' (+' + S.via.length + (S.via.length > 1 ? ' tappe)' : ' tappa)') : '');
+  if (S.spots && S.spots.length) $('rInfo').textContent += ' ' + S.spots.length + ' posti belli vicino al percorso: toccali sulla mappa.';
+  $('plan').classList.add('compact'); $('btnReset').classList.remove('hide');
   const fuelLeft = P.kml * P.tank;
   $('rInfo').textContent = (r.toll ? 'Ci sono tratti a pedaggio. ' : 'Nessun pedaggio. ') + (r.km * 1000 > fuelLeft * 1000 * 0.85 ? 'Attenzione: servirà fare benzina lungo il giro (autonomia ' + Math.round(fuelLeft) + ' km).' : 'Con un pieno ci arrivi tranquillo.');
 }
@@ -448,11 +557,20 @@ async function loadCams() {
   let s = 90, w = 180, n = -90, e = -180;
   r.shape.forEach((p) => { s = Math.min(s, p[1]); n = Math.max(n, p[1]); w = Math.min(w, p[0]); e = Math.max(e, p[0]); });
   const q = '[out:json][timeout:25];node["highway"="speed_camera"](' + (s - .01) + ',' + (w - .01) + ',' + (n + .01) + ',' + (e + .01) + ');out;';
-  try {
-    const j = await getJSON('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q), 30000);
-    S.cams = matchCams(j.elements.map((el) => ({ id: el.id, p: [el.lon, el.lat], max: el.tags && el.tags.maxspeed, dir: el.tags && el.tags.direction })));
-    drawCams(); showResult(); saveLast();
-  } catch (e) { $('rInfo').textContent += ' Autovelox non scaricati (riprova online).'; }
+  const servers = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+  for (const url of servers) {
+    try {
+      const c = new AbortController(); const t = setTimeout(() => c.abort(), 25000);
+      const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }), signal: c.signal });
+      clearTimeout(t); if (!res.ok) continue;
+      const j = await res.json();
+      if (S.route !== r) return; // nel frattempo è cambiato percorso
+      S.cams = matchCams(j.elements.map((el) => ({ id: el.id, p: [el.lon, el.lat], max: el.tags && el.tags.maxspeed, dir: el.tags && el.tags.direction })));
+      drawCams(); showResult(); saveLast();
+      return;
+    } catch (e) {}
+  }
+  if (S.route === r) { showResult(); $('rCams').textContent = '?'; $('rInfo').textContent += ' Autovelox non disponibili ora: riprova tra poco.'; }
 }
 function matchCams(list) {
   const r = S.route, out = [];
@@ -473,6 +591,89 @@ function matchCams(list) {
   return out.sort((a, b) => a.along - b.along);
 }
 function drawCams() { setData('cams', { type: 'FeatureCollection', features: S.cams.map((c) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: c.p } })) }); }
+
+
+/* ---------- strade belle: passi, panorami, mare (OpenStreetMap, gratuito) ---------- */
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+async function overpass(q) {
+  for (const url of OVERPASS) {
+    try {
+      const c = new AbortController(); const t = setTimeout(() => c.abort(), 25000);
+      const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }), signal: c.signal });
+      clearTimeout(t); if (res.ok) return await res.json();
+    } catch (e) {}
+  }
+  throw new Error('overpass');
+}
+const SPOT_KIND = {
+  pass: { label: 'Passo di montagna', color: '#4FA37A', icon: '<path d="M3 20l7-12 4 6 2-3 5 9z"/>' },
+  view: { label: 'Punto panoramico', color: '#E5B53A', icon: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>' },
+  sea: { label: 'Mare, scogliera o promontorio', color: '#5B8FD9', icon: '<path d="M2 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0M2 19c2-2 4-2 6 0s4 2 6 0 4-2 6 0M8 11l4-6 4 6"/>' }
+};
+S.via = []; S.spots = []; let spotMarkers = [], spotSel = null;
+function distToRoute(p) {
+  const sh = S.route.shape; let best = 1e9;
+  const step = Math.max(1, Math.floor(sh.length / 1500));
+  for (let i = 0; i < sh.length - step; i += step) { const d = projSeg(p, sh[i], sh[i + step]).d; if (d < best) best = d; }
+  return best;
+}
+function clearSpots() { spotMarkers.forEach((m) => m.remove()); spotMarkers = []; S.spots = []; $('spot').classList.add('hide'); }
+async function loadSpots() {
+  const r = S.route; clearSpots();
+  if (!r || r.len > 600000) return;
+  let s_ = 90, w = 180, n = -90, e = -180;
+  r.shape.forEach((p) => { s_ = Math.min(s_, p[1]); n = Math.max(n, p[1]); w = Math.min(w, p[0]); e = Math.max(e, p[0]); });
+  const bb = (s_ - .08) + ',' + (w - .1) + ',' + (n + .08) + ',' + (e + .1);
+  const q = '[out:json][timeout:25];(node["mountain_pass"="yes"]["name"](' + bb + ');node["tourism"="viewpoint"]["name"](' + bb + ');node["natural"~"^(cape|cliff|beach)$"]["name"](' + bb + '););out 300;';
+  try {
+    const j = await overpass(q); if (S.route !== r) return;
+    const list = [];
+    for (const el of j.elements) {
+      const t = el.tags || {}, p = [el.lon, el.lat];
+      const kind = t.mountain_pass === 'yes' ? 'pass' : /cape|cliff|beach/.test(t.natural || '') ? 'sea' : 'view';
+      const d = distToRoute(p); if (d > 8000) continue;
+      list.push({ id: el.id, p, kind, name: t.name, ele: t.ele, d });
+    }
+    // prima i passi, poi i più vicini al percorso; al massimo 30 sulla mappa
+    list.sort((a, b) => (a.kind === 'pass' ? 0 : 1) - (b.kind === 'pass' ? 0 : 1) || a.d - b.d);
+    S.spots = list.slice(0, 30);
+    drawSpots(); showResult();
+  } catch (e) {}
+}
+function drawSpots() {
+  spotMarkers.forEach((m) => m.remove()); spotMarkers = [];
+  for (const sp of S.spots) {
+    const k = SPOT_KIND[sp.kind], el = document.createElement('button');
+    el.className = 'spotMk' + (S.via.some((v) => v.id === sp.id) ? ' via' : ''); el.style.background = k.color;
+    el.setAttribute('aria-label', k.label + ': ' + sp.name);
+    el.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">' + k.icon + '</svg>';
+    el.onclick = (ev) => { ev.stopPropagation(); openSpot(sp); };
+    spotMarkers.push(new maplibregl.Marker({ element: el }).setLngLat(sp.p).addTo(map));
+  }
+}
+function openSpot(sp) {
+  if (S.nav) return;
+  spotSel = sp; const inVia = S.via.some((v) => v.id === sp.id);
+  $('spKind').textContent = SPOT_KIND[sp.kind].label + (sp.ele ? ' · ' + Math.round(sp.ele) + ' m' : '');
+  $('spName').textContent = sp.name;
+  $('spInfo').textContent = sp.d < 150 ? 'È già sul tuo percorso.' : 'A ' + fmtKm(sp.d) + ' dal percorso: puoi fare una deviazione per passarci.';
+  $('spAdd').textContent = inVia ? 'Togli dal percorso' : 'Aggiungi al percorso';
+  $('spAdd').classList.toggle('hide', sp.d < 150 && !inVia);
+  $('spot').classList.remove('hide');
+}
+$('spClose').onclick = () => $('spot').classList.add('hide');
+$('spAdd').onclick = () => {
+  const sp = spotSel; if (!sp) return;
+  if (S.via.some((v) => v.id === sp.id)) S.via = S.via.filter((v) => v.id !== sp.id);
+  else {
+    // inserisco la tappa nell'ordine giusto lungo il percorso
+    const sh = S.route.shape; let bi = 0, bd = 1e9;
+    for (let i = 0; i < sh.length; i += Math.max(1, Math.floor(sh.length / 800))) { const d = hav(sp.p, sh[i]); if (d < bd) { bd = d; bi = i; } }
+    S.via.push({ id: sp.id, lon: sp.p[0], lat: sp.p[1], name: sp.name, at: S.route.cum[bi], passed: false });
+    S.via.sort((a, b) => a.at - b.at);
+  }
+  $('spot').classList.add('hide'); planRoute();
+};
 
 /* ---------- scarica per l'offline ---------- */
 function lon2x(lon, z) { return Math.floor((lon + 180) / 360 * 2 ** z); }
@@ -528,19 +729,56 @@ function manIcon(m) {
   return '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(' + rot + 'deg)"><path d="M12 21V4M6 10l6-6 6 6"/></svg>';
 }
 
+
+/* ---------- cruscotto: velocità, altitudine, dislivello, benzina stimata ---------- */
+function dashReset() { S.vmax = 0; S.up = 0; S.down = 0; S.altRef = null; S.alt = null; S.fuel = 0; }
+function dashFix(c, v, dMeters) {
+  const kmh = v * 3.6; if (kmh > S.vmax && kmh < 260) S.vmax = kmh;
+  // altitudine: conto i dislivelli solo oltre 4 m, per non sommare il "rumore" del GPS
+  if (c.altitude != null && (c.altitudeAccuracy == null || c.altitudeAccuracy < 25)) {
+    S.alt = c.altitude;
+    if (S.altRef == null) S.altRef = c.altitude;
+    const dh = c.altitude - S.altRef;
+    if (dh > 4) { S.up += dh; S.altRef = c.altitude; S.fuel += dh * 0.00025; }
+    else if (dh < -4) { S.down -= dh; S.altRef = c.altitude; }
+  }
+  // benzina: profilo moto, +10% in città lenta, +12% sopra 90 km/h, +25% sopra 110
+  const f = kmh < 30 ? 1.1 : kmh > 110 ? 1.25 : kmh > 90 ? 1.12 : 1;
+  S.fuel += dMeters / 1000 / P.kml * f;
+}
+function dashShow() {
+  const hrs = (Date.now() - S.t0) / 3600000, km = S.dist / 1000;
+  $('dV').textContent = $('spV').textContent;
+  $('dAvg').textContent = hrs > 0.005 ? Math.round(km / hrs) : 0;
+  $('dMax').textContent = Math.round(S.vmax);
+  $('dKm2').textContent = km.toFixed(1).replace('.', ',');
+  $('dAlt').textContent = S.alt == null ? '–' : Math.round(S.alt);
+  $('dUp').textContent = Math.round(S.up); $('dDown').textContent = Math.round(S.down);
+  $('dL').textContent = S.fuel.toFixed(2).replace('.', ',');
+  $('dEur').textContent = fmtEur(S.fuel * P.price);
+  $('dKml').textContent = S.fuel > 0.05 ? (km / S.fuel).toFixed(1).replace('.', ',') : '–';
+}
+function dashPlace() { $('dash').style.bottom = ($('navBot').offsetHeight + 112) + 'px'; }
+$('speed').addEventListener('click', () => { if (S.free) return; $('dash').classList.toggle('hide'); dashPlace(); dashShow(); });
+$('btnFree').onclick = () => startNav(false, true);
+
 /* ---------- navigazione ---------- */
 let wake = null;
 async function keepAwake() { try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (S.nav && document.visibilityState === 'visible') keepAwake(); });
 
-function startNav(sim) {
-  if (!S.route) return;
+function startNav(sim, free) {
+  S.free = !!free;
+  if (!S.route && !free) return;
+  dashReset();
   S.nav = true; S.sim = sim; lastTrip = null; S.seg = 0; S.along = 0; S.off = 0; S.spoken = {}; S.camSpoken = {}; S.track = []; S.dist = 0; S.t0 = Date.now(); S.follow = true; S.simAlong = 0; S.simOff = 0;
   for (const id of ['plan', 'tabs']) $(id).classList.add('hide');
   for (const id of ['navTop', 'navBot', 'speed', 'navSide']) $(id).classList.remove('hide');
   $('btnOffroad').classList.toggle('hide', !sim);
-  layoutSide(); keepAwake(); say(sim ? 'Prova del percorso avviata.' : 'Partiamo. Buon viaggio!');
-  me.setLngLat(S.route.shape[0]).addTo(map);
+  layoutSide(); keepAwake(); $('spot').classList.add('hide'); spotMarkers.forEach((m) => m.getElement().style.display = 'none'); (S.via || []).forEach((v) => v.passed = false); say(sim ? 'Prova del percorso avviata.' : 'Partiamo. Buon viaggio!');
+  if (S.route && !free) me.setLngLat(S.route.shape[0]).addTo(map);
+  $('navTop').classList.toggle('hide', !!free); $('dash').classList.toggle('hide', !free);
+  if (free) { $('nEta').textContent = '–'; $('nLeft').textContent = '–'; $('nCurv').textContent = '–'; setTimeout(dashPlace, 50); }
   if (sim) { S.simTimer = setInterval(simTick, 1000); }
   else {
     S.watch = navigator.geolocation.watchPosition(onFix, () => { $('nInfo').textContent = 'Segnale GPS assente: controlla i permessi di posizione.'; }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
@@ -556,8 +794,8 @@ function stopNav(arrived) {
   clearInterval(S.simTimer); S.simTimer = null;
   try { wake && wake.release(); } catch (e) {} wake = null;
   if ('speechSynthesis' in window) speechSynthesis.cancel();
-  for (const id of ['navTop', 'navBot', 'speed', 'navSide']) $(id).classList.add('hide');
-  setData('back', empty);
+  for (const id of ['navTop', 'navBot', 'speed', 'navSide', 'dash']) $(id).classList.add('hide');
+  setData('back', empty); spotMarkers.forEach((m) => m.getElement().style.display = '');
   map.easeTo({ bearing: 0, pitch: 0, duration: 400 });
   if (S.track.length > 5 && S.dist > 300) saveTrip();
   if (arrived) showArrive(); else showTab('plan');
@@ -589,10 +827,13 @@ function onFix(fix) {
   if (c.accuracy && c.accuracy > 60 && !S.sim) { $('nInfo').textContent = 'GPS impreciso (±' + Math.round(c.accuracy) + ' m), attendo un segnale migliore…'; return; }
   const v = c.speed != null && c.speed >= 0 ? c.speed : (S.pos ? hav(S.pos, p) / Math.max(1, (now - S.lastFix) / 1000) : 0);
   let h = c.heading != null && !isNaN(c.heading) && v > 1.5 ? c.heading : (S.pos && hav(S.pos, p) > 3 ? bearing(S.pos, p) : (S.heading || 0));
-  if (S.pos) { const d = hav(S.pos, p); if (d < 300) { S.dist += d; } }
+  let dStep = 0; if (S.pos) { const d = hav(S.pos, p); if (d < 300) { S.dist += d; dStep = d; } }
   S.pos = p; S.heading = h; S.lastFix = now;
+  (S.via || []).forEach((v) => { if (!v.passed && hav(p, [v.lon, v.lat]) < 200) { v.passed = true; say('Tappa raggiunta: ' + v.name + '.'); } });
   S.track.push([+p[0].toFixed(6), +p[1].toFixed(6)]);
   if (S.track.length % 5 === 0) setData('track', { type: 'Feature', geometry: { type: 'LineString', coordinates: S.track } });
+  dashFix(c, v, dStep); $('spV').textContent = Math.round(v * 3.6); dashShow();
+  if (S.free) { me.setLngLat(p).addTo(map).setRotation(h); follow(p, h); $('nInfo').textContent = 'Giro libero · ' + fmtKm(S.dist) + ' · ' + fmtEur(S.fuel * P.price) + ' (stima)'; return; }
 
   const r = S.route, n = r.shape.length;
   // aggancio alla strada: cerco il punto più vicino vicino all'ultima posizione nota
@@ -684,9 +925,10 @@ const lc = (s) => s ? s.charAt(0).toLowerCase() + s.slice(1) : '';
 /* ---------- arrivo e diario ---------- */
 let lastTrip = null;
 function saveTrip() {
-  const r = S.route, mins = (Date.now() - S.t0) / 60000;
+  const r = S.route || { from: { name: 'Giro libero' }, to: { name: 'senza meta' }, score: '–' }, mins = (Date.now() - S.t0) / 60000;
   let track = S.track; if (track.length > 1500) { const st = Math.ceil(track.length / 1500); track = track.filter((_, i) => i % st === 0); }
-  lastTrip = { date: Date.now(), from: r.from.name, to: r.to.name, km: S.dist / 1000, min: mins, cost: S.dist / 1000 / P.kml * P.price, score: r.score, track, sim: S.sim };
+  const fromN = S.free ? 'Giro libero' : r.from.name, toN = S.free ? clock(new Date(S.t0)) : r.to.name;
+  lastTrip = { date: Date.now(), from: fromN, to: toN, km: S.dist / 1000, min: mins, cost: S.fuel * P.price, liters: S.fuel, score: S.free ? '–' : r.score, track, sim: S.sim, vmax: Math.round(S.vmax), up: Math.round(S.up) };
   const trips = store.get('cm_trips', []); trips.unshift(lastTrip); store.set('cm_trips', trips.slice(0, 200));
 }
 function showArrive() {
@@ -706,14 +948,54 @@ function renderDiary() {
   $('dKm').textContent = Math.round(trips.reduce((s, t) => s + t.km, 0));
   $('dN').textContent = trips.length;
   $('dCost').textContent = '€ ' + Math.round(trips.reduce((s, t) => s + t.cost, 0));
-  $('trips').innerHTML = all.length ? all.map((t, i) => '<button class="trip" data-i="' + i + '"><b>' + esc(t.from) + ' → ' + esc(t.to) + (t.sim ? ' (prova)' : '') + '</b><span class="note">' + new Date(t.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' + fmtKm(t.km * 1000) + ' · ' + fmtDur(t.min * 60) + ' · ' + fmtEur(t.cost) + ' · curvometro ' + t.score + '/5</span></button>').join('') : '<p class="note">Ancora nessun giro. Finito un viaggio, lo trovi qui con km, tempo e spesa.</p>';
+  $('trips').innerHTML = all.length ? all.map((t, i) => '<div class="trip"><b>' + esc(t.from) + ' → ' + esc(t.to) + (t.sim ? ' (prova)' : '') + '</b><span class="note">' + new Date(t.date).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' + fmtKm(t.km * 1000) + ' · ' + fmtDur(t.min * 60) + ' · ' + fmtEur(t.cost) + ' · curvometro ' + t.score + '/5' + (t.vmax ? ' · max ' + t.vmax + ' km/h · salita ' + t.up + ' m' : '') + '</span><div class="row" style="margin-top:6px"><button class="btn ghost" style="flex:1;height:44px;font-size:15px" data-show="' + i + '">Vedi sulla mappa</button><button class="btn ghost" style="height:44px;font-size:14px" data-rm="' + i + '">Elimina</button></div></div>').join('') : '<p class="note">Ancora nessun giro. Finito un viaggio, lo trovi qui con km, tempo e spesa.</p>';
 }
 $('trips').onclick = (e) => {
-  const b = e.target.closest('.trip'); if (!b) return;
-  const t = store.get('cm_trips', [])[+b.dataset.i]; if (!t || t.track.length < 2) return;
+  const rm = e.target.closest('[data-rm]');
+  if (rm) { const all = store.get('cm_trips', []); all.splice(+rm.dataset.rm, 1); store.set('cm_trips', all); renderDiary(); return; }
+  const b = e.target.closest('[data-show]'); if (!b) return;
+  const t = store.get('cm_trips', [])[+b.dataset.show]; if (!t || t.track.length < 2) return;
   showTab('plan'); setData('track', { type: 'Feature', geometry: { type: 'LineString', coordinates: t.track } });
   const bb = new maplibregl.LngLatBounds(t.track[0], t.track[0]); t.track.forEach((p) => bb.extend(p));
-  map.fitBounds(bb, { padding: { top: 380, bottom: 90, left: 40, right: 40 } });
+  map.fitBounds(bb, { padding: { top: $('plan').getBoundingClientRect().bottom + 20, bottom: 100, left: 40, right: 40 } });
+};
+
+
+/* ---------- giri da fare (salvati per il futuro) ---------- */
+let dTab = 'done';
+$('btnSave').onclick = () => {
+  const r = S.route; if (!r) return;
+  const list = store.get('cm_todo', []);
+  const name = (r.from.name || 'Partenza') + ' → ' + (r.to.name || 'Arrivo') + (S.via.length ? ' via ' + S.via.map((v) => v.name).join(', ') : '');
+  list.unshift({ id: Date.now(), name, date: Date.now(), from: r.from, to: r.to, mode: S.mode, via: S.via.map((v) => Object.assign({}, v, { passed: false })),
+    km: r.km, time: r.time, score: r.score, toll: r.toll, moto: r.moto, shape: r.shape, man: r.man });
+  store.set('cm_todo', list.slice(0, 30));
+  $('planMsg').textContent = 'Salvato nel diario, tra i giri "Da fare".';
+};
+function renderTodo() {
+  const list = store.get('cm_todo', []);
+  $('dTodo').innerHTML = list.length ? list.map((t, i) => '<div class="trip"><b>' + esc(t.name) + '</b><span class="note">' + Math.round(t.km) + ' km · ' + fmtDur(t.time) + ' · ' + fmtEur(t.km / P.kml * P.price) + ' · curvometro ' + t.score + '/5' + (t.vmax ? ' · max ' + t.vmax + ' km/h · salita ' + t.up + ' m' : '') + '</span><div class="row" style="margin-top:6px"><button class="btn" style="flex:1;height:44px;font-size:16px" data-open="' + i + '">Apri</button><button class="btn ghost" style="height:44px;font-size:14px" data-del="' + i + '">Elimina</button></div></div>').join('')
+    : '<p class="note">Nessun giro in programma. Prepara un percorso e tocca il segnalibro accanto a "Prova" per salvarlo qui.</p>';
+}
+$('dTodo').onclick = (e) => {
+  const list = store.get('cm_todo', []), o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]');
+  if (d) { list.splice(+d.dataset.del, 1); store.set('cm_todo', list); renderTodo(); return; }
+  if (!o) return;
+  const t = list[+o.dataset.open];
+  S.from = t.from; S.to = t.to; S.mode = t.mode; S.via = t.via || [];
+  $('qFrom').value = t.from.name; $('qTo').value = t.to.name;
+  for (const c of $('modes').children) c.classList.toggle('on', c.dataset.m === t.mode);
+  showTab('plan');
+  // con internet ricalcolo (strade aggiornate), senza internet uso quello salvato
+  if (navigator.onLine) planRoute();
+  else { useRoute({ from: t.from, to: t.to, mode: t.mode, moto: t.moto, shape: t.shape, man: t.man, km: t.km, time: t.time, toll: t.toll, score: t.score }, false); S.cams = []; showResult(); }
+};
+$('dTabs').onclick = (e) => {
+  const b = e.target.closest('.chip'); if (!b) return; dTab = b.dataset.d;
+  for (const c of $('dTabs').children) c.classList.toggle('on', c === b);
+  const todo = dTab === 'todo';
+  $('dTodo').classList.toggle('hide', !todo); $('dStats').classList.toggle('hide', todo); $('trips').classList.toggle('hide', todo);
+  if (todo) renderTodo();
 };
 
 /* ---------- profilo moto ---------- */

@@ -1,5 +1,5 @@
 // Curvimotor: salva l'app e le mappe sul telefono per usarle offline
-const APP = 'cm-app-v5', TILES = 'cm-tiles-v1';
+const APP = 'cm-app-v7', TILES = 'cm-tiles-v1';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png',
   'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(APP).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });

@@ -104,6 +104,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:var(--top);ba
   <div class="chips" id="modes"><button class="chip on" data-m="pan">Panoramico</button><button class="chip" data-m="eco">Economico</button><button class="chip" data-m="bil">Bilanciato</button></div>
   <div id="result" class="hide" style="display:flex;flex-direction:column;gap:8px">
     <div class="stats"><div class="stat"><b id="rKm">–</b><span>km</span></div><div class="stat"><b id="rTime">–</b><span>tempo</span></div><div class="stat"><b id="rCost">–</b><span>benzina</span></div><div class="stat"><b id="rCams">–</b><span>autovelox</span></div><div class="stat cv"><b id="rCv" style="color:var(--acc)">–</b><span>curve</span></div></div>
+    <div class="hide" id="altBox" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px"></div>
     <div class="curvo"><span class="cond" style="font-size:16px;text-transform:uppercase">Curvometro</span><div class="bars" id="rBars"></div><b class="cond" id="rScore" style="font-size:20px;color:var(--acc)">–</b></div>
     <div class="note" id="rInfo"></div>
     <div class="row"><button class="btn" style="flex:1" id="btnGo">Parti</button><button class="btn ghost" id="btnSim" style="font-size:15px">Prova</button><button class="icon" id="btnSave" aria-label="Salva tra i giri da fare" style="width:50px;height:50px;border-radius:14px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button><button class="icon" id="btnDl" aria-label="Scarica il percorso per l'offline" style="width:50px;height:50px;border-radius:14px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button></div>
@@ -234,7 +235,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:var(--top);ba
 <style>
 #spot{position:fixed;left:10px;right:10px;bottom:calc(72px + var(--bot));z-index:7;padding:14px;display:flex;flex-direction:column;gap:8px}
 #spot b{font:700 21px 'Barlow Condensed',sans-serif}
-.spotMk{width:34px;height:34px;border-radius:17px;border:2px solid #fff;display:flex;align-items:center;justify-content:center;color:#1C1A17;box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:pointer}
+.spotMk{width:34px;height:34px;border-radius:17px;border:2px solid #fff;padding:0;display:flex;align-items:center;justify-content:center;color:#1C1A17;box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:pointer}
 .spotMk.via{outline:3px solid var(--acc);outline-offset:2px}
 </style>
 <section id="spot" class="card hide">
@@ -364,6 +365,9 @@ const empty = { type: 'FeatureCollection', features: [] };
 map.on('load', () => {
   map.addSource('route', { type: 'geojson', data: empty });
   map.addSource('back', { type: 'geojson', data: empty });
+  map.addSource('alts', { type: 'geojson', data: empty });
+  map.addLayer({ id: 'alts', type: 'line', source: 'alts', paint: { 'line-color': '#6E665A', 'line-width': 6, 'line-opacity': .85 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
+  map.on('click', 'alts', (e) => { const f = e.features && e.features[0]; if (f) pickAlt(f.properties.i); });
   map.addSource('track', { type: 'geojson', data: empty });
   map.addSource('cams', { type: 'geojson', data: empty });
   map.addLayer({ id: 'route-case', type: 'line', source: 'route', paint: { 'line-color': '#1C1A17', 'line-width': 11 }, layout: { 'line-cap': 'round', 'line-join': 'round' } });
@@ -372,7 +376,7 @@ map.on('load', () => {
   map.addLayer({ id: 'back', type: 'line', source: 'back', paint: { 'line-color': '#1C1A17', 'line-width': 3, 'line-dasharray': [2, 2] } });
   map.addLayer({ id: 'cams', type: 'circle', source: 'cams', paint: { 'circle-radius': 7, 'circle-color': '#D93A2B', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
   const last = store.get('cm_lastroute', null);
-  if (last && last.shape) { S.from = last.from; S.to = last.to; $('qFrom').value = last.from.name; $('qTo').value = last.to.name; useRoute(last, true); S.cams = last.cams || []; drawCams(); showResult(); $('planMsg').textContent = 'Ultimo percorso salvato (disponibile anche offline).'; }
+  if (last && last.shape) { S.from = last.from; S.to = last.to; $('qFrom').value = last.from.name; $('qTo').value = last.to.name; useRoute(last, true); S.cams = last.cams || []; drawCams(); showResult(); if (navigator.onLine) loadExtras(); $('planMsg').textContent = 'Ultimo percorso salvato (disponibile anche offline).'; }
 });
 map.on('dragstart', () => { if (S.nav) S.follow = false; });
 const setData = (id, d) => { const s = map.getSource(id); if (s) s.setData(d); };
@@ -391,7 +395,7 @@ function onHere(p) {
     S.from = { lon: ll[0], lat: ll[1], name: 'La mia posizione' };
     if (!$('qFrom').value || $('qFrom').value === 'La mia posizione') $('qFrom').value = 'La mia posizione';
   }
-  if (hereFirst) { hereFirst = false; if (!S.route) map.flyTo({ center: ll, zoom: 11 }); }
+  if (hereFirst && map.loaded()) { hereFirst = false; if (!S.route) map.flyTo({ center: ll, zoom: 11 }); }
 }
 if ('geolocation' in navigator) navigator.geolocation.watchPosition(onHere, () => {}, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
 
@@ -454,6 +458,7 @@ $('btnHere').onclick = () => {
   }, () => { $('planMsg').textContent = 'Posizione non disponibile: consenti il GPS al browser.'; }, { enableHighAccuracy: true, timeout: 15000 });
 };
 $('sum').onclick = () => { $('plan').classList.remove('compact'); };
+$('altBox').onclick = (e) => { const b = e.target.closest('[data-alt]'); if (b) pickAlt(+b.dataset.alt); };
 $('btnSwap').onclick = () => { [S.from, S.to] = [S.to, S.from]; $('qFrom').value = S.from ? S.from.name : ''; $('qTo').value = S.to ? S.to.name : ''; planRoute(); };
 $('modes').onclick = (e) => {
   const b = e.target.closest('.chip'); if (!b) return;
@@ -463,7 +468,7 @@ $('modes').onclick = (e) => {
 
 /* ---------- nuovo percorso: azzera tutto ---------- */
 function resetRoute() {
-  S.to = null; S.route = null; S.cams = []; S.via = []; clearSpots();
+  S.to = null; S.route = null; S.cams = []; S.via = []; clearSpots(); S.alts = []; setData('alts', empty); $('altBox').classList.add('hide');
   for (const id of ['route', 'cams', 'track', 'back']) setData(id, empty);
   pinA.remove(); pinB.remove();
   $('qTo').value = ''; $('result').classList.add('hide'); $('plan').classList.remove('compact');
@@ -477,21 +482,60 @@ $('btnReset').onclick = resetRoute; $('btnReset2').onclick = resetRoute;
 // i suggerimenti si chiudono quando esci dalla casella
 for (const [i, b] of [['qFrom', 'sugFrom'], ['qTo', 'sugTo']]) $(i).addEventListener('blur', () => setTimeout(() => $(b).classList.add('hide'), 250));
 
+
+/* ---------- strade alternative ---------- */
+S.alts = []; S.altSel = 0;
+function drawAlts() {
+  const others = S.alts.map((a, i) => ({ a, i })).filter((x) => x.i !== S.altSel);
+  setData('alts', { type: 'FeatureCollection', features: others.map((x) => ({ type: 'Feature', properties: { i: x.i }, geometry: { type: 'LineString', coordinates: x.a.shape } })) });
+  const box = $('altBox');
+  if (S.alts.length < 2) { box.classList.add('hide'); return; }
+  box.classList.remove('hide');
+  box.innerHTML = S.alts.map((a, i) => '<button class="chip' + (i === S.altSel ? ' on' : '') + '" data-alt="' + i + '" style="height:auto;padding:6px 4px;line-height:1.25"><b style="font-size:13px">Strada ' + (i + 1) + '</b><br><span style="font-size:11px;font-weight:500">' + Math.round(a.km) + ' km · ' + fmtDur(a.time) + ' · curve ' + a.score + '/5</span></button>').join('');
+}
+
+const MODE_NAME = { pan: 'panoramica', eco: 'economica', bil: 'bilanciata' };
+async function addModeAlts(base) {
+  const list = S.alts;
+  for (const m of ['pan', 'bil', 'eco']) {
+    if (m === S.mode || S.alts !== list) continue;
+    try {
+      const { j, moto } = await valhalla(base.from, base.to, null, m);
+      if (S.alts !== list) return;
+      const trips = [j.trip, ...((j.alternates || []).map((a) => a.trip))];
+      for (const t of trips) {
+        const a = { from: base.from, to: base.to, mode: m, moto, shape: decode6(t.legs[0].shape), man: t.legs[0].maneuvers, km: t.summary.length, time: t.summary.time, toll: !!t.summary.has_toll, tag: MODE_NAME[m] };
+        // la tengo solo se è davvero diversa da quelle che ho già
+        const same = S.alts.some((o) => Math.abs(o.km - a.km) / o.km < 0.03 && Math.abs(o.time - a.time) / o.time < 0.04);
+        if (!same && S.alts.length < 4) { a.score = curvometro(a.shape); S.alts.push(a); drawAlts(); }
+      }
+    } catch (e) {}
+  }
+}
+function pickAlt(i) {
+  if (!S.alts[i] || i === S.altSel) return;
+  S.altSel = i; useRoute(S.alts[i], false); drawAlts(); showResult(); loadExtras();
+}
+
 /* ---------- calcolo percorso (Valhalla FOSSGIS, gratuito) ---------- */
 const MODES = {
   pan: { use_highways: 0, use_tolls: 0, use_primary: 0.2, use_trails: 0 },
   eco: { use_highways: 0.2, use_tolls: 0, shortest: true, use_trails: 0 },
   bil: { use_highways: 0.5, use_tolls: 0.5, use_primary: 0.5, use_trails: 0 }
 };
-async function valhalla(from, to, heading) {
+async function valhalla(from, to, heading, modeOverride) {
   const loc0 = { lat: from.lat, lon: from.lon };
   if (heading != null) { loc0.heading = Math.round(heading); loc0.heading_tolerance = 60; }
   const vias = (S.via || []).filter((v) => !v.passed).map((v) => ({ lat: v.lat, lon: v.lon, type: 'through' }));
-  const body = (costing) => ({ locations: [loc0, ...vias, { lat: to.lat, lon: to.lon }], costing, costing_options: { [costing]: MODES[S.mode] },
-    directions_options: { language: 'it-IT', units: 'kilometers' } });
+  const body = (costing) => ({ locations: [loc0, ...vias, { lat: to.lat, lon: to.lon }], costing, costing_options: { [costing]: MODES[modeOverride || S.mode] },
+    directions_options: { language: 'it-IT', units: 'kilometers' }, alternates: heading == null ? 2 : 0 });
   const url = (b) => 'https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(b));
-  try { return { j: await getJSON(url(body('motorcycle'))), moto: true }; }
-  catch (e) { return { j: await getJSON(url(body('auto'))), moto: false }; }
+  // provo moto con alternative, poi moto senza, poi auto: il server gratuito a volte rifiuta qualche opzione
+  const plain = (b) => { const c = Object.assign({}, b); delete c.alternates; return c; };
+  const tries = [[body('motorcycle'), true], [plain(body('motorcycle')), true], [body('auto'), false], [plain(body('auto')), false]];
+  let lastErr;
+  for (const [b, moto] of tries) { try { return { j: await getJSON(url(b)), moto }; } catch (e) { lastErr = e; } }
+  throw lastErr;
 }
 async function planRoute() {
   if (!S.from || !S.to) return;
@@ -499,12 +543,16 @@ async function planRoute() {
   $('sugFrom').classList.add('hide'); $('sugTo').classList.add('hide');
   try {
     const { j, moto } = await valhalla(S.from, S.to);
-    const leg = j.trip.legs[0];
-    const r = { from: S.from, to: S.to, mode: S.mode, moto, shape: decode6(leg.shape), man: leg.maneuvers, km: j.trip.summary.length, time: j.trip.summary.time, toll: !!j.trip.summary.has_toll };
-    useRoute(r, false);
+    const mk = (trip) => ({ from: S.from, to: S.to, mode: S.mode, moto, shape: decode6(trip.legs[0].shape), man: trip.legs[0].maneuvers, km: trip.summary.length, time: trip.summary.time, toll: !!trip.summary.has_toll });
+    S.alts = [j.trip, ...((j.alternates || []).map((a) => a.trip))].map(mk);
+    S.alts.forEach((a) => { a.score = curvometro(a.shape); });
+    S.altSel = 0;
+    const r = S.alts[0];
+    useRoute(r, false); drawAlts();
+    if (S.alts.length < 3) addModeAlts(r);
     $('planMsg').textContent = moto ? '' : 'Profilo moto non disponibile ora: percorso calcolato come auto.';
     showResult();
-    loadCams(); loadSpots();
+    loadExtras();
   } catch (e) {
     $('planMsg').textContent = navigator.onLine ? 'Percorso non trovato. Prova un altro punto o riprova tra poco.' : 'Sei offline: per un nuovo percorso serve internet. Puoi usare l’ultimo salvato.';
   }
@@ -528,7 +576,7 @@ function useRoute(r, fromCache) {
   setData('route', { type: 'Feature', geometry: { type: 'LineString', coordinates: r.shape } });
   pinA.setLngLat(r.shape[0]).addTo(map); pinB.setLngLat(r.shape[r.shape.length - 1]).addTo(map);
   if (!S.nav) {
-    const b = new maplibregl.LngLatBounds(r.shape[0], r.shape[0]); r.shape.forEach((p) => b.extend(p));
+    const b = new maplibregl.LngLatBounds(r.shape[0], r.shape[0]); r.shape.forEach((p) => b.extend(p)); (S.alts || []).forEach((a) => a.shape.forEach((p) => b.extend(p)));
     requestAnimationFrame(() => { const top = $('plan').getBoundingClientRect().bottom + 20;
       map.fitBounds(b, { padding: { top, bottom: 100, left: 40, right: 40 }, duration: fromCache ? 0 : 800 }); });
   }
@@ -551,26 +599,29 @@ function showResult() {
 }
 
 /* ---------- autovelox (OpenStreetMap via Overpass, gratuito) ---------- */
-async function loadCams() {
-  const r = S.route; S.cams = []; drawCams();
-  if (!P.cams || r.len > 800000) { showResult(); return; }
-  let s = 90, w = 180, n = -90, e = -180;
-  r.shape.forEach((p) => { s = Math.min(s, p[1]); n = Math.max(n, p[1]); w = Math.min(w, p[0]); e = Math.max(e, p[0]); });
-  const q = '[out:json][timeout:25];node["highway"="speed_camera"](' + (s - .01) + ',' + (w - .01) + ',' + (n + .01) + ',' + (e + .01) + ');out;';
-  const servers = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
-  for (const url of servers) {
-    try {
-      const c = new AbortController(); const t = setTimeout(() => c.abort(), 25000);
-      const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }), signal: c.signal });
-      clearTimeout(t); if (!res.ok) continue;
-      const j = await res.json();
-      if (S.route !== r) return; // nel frattempo è cambiato percorso
-      S.cams = matchCams(j.elements.map((el) => ({ id: el.id, p: [el.lon, el.lat], max: el.tags && el.tags.maxspeed, dir: el.tags && el.tags.direction })));
-      drawCams(); showResult(); saveLast();
-      return;
-    } catch (e) {}
+async function loadCams() { /* ora fatto insieme ai posti belli in loadExtras() */ }
+async function loadExtras() {
+  const r = S.route; S.cams = []; drawCams(); clearSpots();
+  if (!r || r.len > 800000) { showResult(); return; }
+  let s_ = 90, w = 180, n = -90, e = -180;
+  r.shape.forEach((p) => { s_ = Math.min(s_, p[1]); n = Math.max(n, p[1]); w = Math.min(w, p[0]); e = Math.max(e, p[0]); });
+  const bc = (s_ - .01) + ',' + (w - .01) + ',' + (n + .01) + ',' + (e + .01);
+  const bs = (s_ - .08) + ',' + (w - .1) + ',' + (n + .08) + ',' + (e + .1);
+  if (!P.cams && r.len >= 600000) { showResult(); return; }
+  const q = '[out:json][timeout:40];(' + (P.cams ? 'node["highway"="speed_camera"](' + bc + ');' : '') +
+    (r.len < 600000 ? 'node["mountain_pass"="yes"]["name"](' + bs + ');node["tourism"="viewpoint"]["name"](' + bs + ');node["natural"~"^(cape|cliff|beach)$"]["name"](' + bs + ');' : '') + ');out 600;';
+  $('rCams').textContent = '…';
+  try {
+    const j = await overpass(q); if (S.route !== r) return;
+    const cams = j.elements.filter((el) => el.tags && el.tags.highway === 'speed_camera');
+    S.cams = matchCams(cams.map((el) => ({ id: el.id, p: [el.lon, el.lat], max: el.tags.maxspeed, dir: el.tags.direction })));
+    drawCams(); spotsFrom(j.elements.filter((el) => !(el.tags && el.tags.highway === 'speed_camera')), r);
+    saveLast(); showResult();
+  } catch (err) {
+    if (S.route !== r) return;
+    showResult(); $('rCams').textContent = '?';
+    $('rInfo').textContent += ' Autovelox e posti belli non disponibili ora (' + lastOverpassErr + '): riprova tra poco.';
   }
-  if (S.route === r) { showResult(); $('rCams').textContent = '?'; $('rInfo').textContent += ' Autovelox non disponibili ora: riprova tra poco.'; }
 }
 function matchCams(list) {
   const r = S.route, out = [];
@@ -595,13 +646,20 @@ function drawCams() { setData('cams', { type: 'FeatureCollection', features: S.c
 
 /* ---------- strade belle: passi, panorami, mare (OpenStreetMap, gratuito) ---------- */
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+let lastOverpassErr = '';
 async function overpass(q) {
-  for (const url of OVERPASS) {
+  const tries = [];
+  for (const url of OVERPASS) { tries.push([url, 'POST']); tries.push([url, 'GET']); }
+  for (const [url, method] of tries) {
     try {
-      const c = new AbortController(); const t = setTimeout(() => c.abort(), 25000);
-      const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }), signal: c.signal });
-      clearTimeout(t); if (res.ok) return await res.json();
-    } catch (e) {}
+      const c = new AbortController(); const t = setTimeout(() => c.abort(), 45000);
+      const res = method === 'POST'
+        ? await fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }), signal: c.signal })
+        : await fetch(url + '?data=' + encodeURIComponent(q), { signal: c.signal });
+      clearTimeout(t);
+      if (res.ok) { lastOverpassErr = ''; return await res.json(); }
+      lastOverpassErr = 'risposta ' + res.status;
+    } catch (e) { lastOverpassErr = e.name === 'AbortError' ? 'troppo lento' : 'rete'; }
   }
   throw new Error('overpass');
 }
@@ -618,27 +676,16 @@ function distToRoute(p) {
   return best;
 }
 function clearSpots() { spotMarkers.forEach((m) => m.remove()); spotMarkers = []; S.spots = []; $('spot').classList.add('hide'); }
-async function loadSpots() {
-  const r = S.route; clearSpots();
-  if (!r || r.len > 600000) return;
-  let s_ = 90, w = 180, n = -90, e = -180;
-  r.shape.forEach((p) => { s_ = Math.min(s_, p[1]); n = Math.max(n, p[1]); w = Math.min(w, p[0]); e = Math.max(e, p[0]); });
-  const bb = (s_ - .08) + ',' + (w - .1) + ',' + (n + .08) + ',' + (e + .1);
-  const q = '[out:json][timeout:25];(node["mountain_pass"="yes"]["name"](' + bb + ');node["tourism"="viewpoint"]["name"](' + bb + ');node["natural"~"^(cape|cliff|beach)$"]["name"](' + bb + '););out 300;';
-  try {
-    const j = await overpass(q); if (S.route !== r) return;
-    const list = [];
-    for (const el of j.elements) {
-      const t = el.tags || {}, p = [el.lon, el.lat];
-      const kind = t.mountain_pass === 'yes' ? 'pass' : /cape|cliff|beach/.test(t.natural || '') ? 'sea' : 'view';
-      const d = distToRoute(p); if (d > 8000) continue;
-      list.push({ id: el.id, p, kind, name: t.name, ele: t.ele, d });
-    }
-    // prima i passi, poi i più vicini al percorso; al massimo 30 sulla mappa
-    list.sort((a, b) => (a.kind === 'pass' ? 0 : 1) - (b.kind === 'pass' ? 0 : 1) || a.d - b.d);
-    S.spots = list.slice(0, 30);
-    drawSpots(); showResult();
-  } catch (e) {}
+function spotsFrom(elements, r) {
+  const list = [];
+  for (const el of elements) {
+    const t = el.tags || {}, p = [el.lon, el.lat];
+    const kind = t.mountain_pass === 'yes' ? 'pass' : /cape|cliff|beach/.test(t.natural || '') ? 'sea' : 'view';
+    const d = distToRoute(p); if (d > 8000) continue;
+    list.push({ id: el.id, p, kind, name: t.name, ele: t.ele, d });
+  }
+  list.sort((a, b) => (a.kind === 'pass' ? 0 : 1) - (b.kind === 'pass' ? 0 : 1) || a.d - b.d);
+  S.spots = list.slice(0, 30); drawSpots();
 }
 function drawSpots() {
   spotMarkers.forEach((m) => m.remove()); spotMarkers = [];
@@ -775,7 +822,7 @@ function startNav(sim, free) {
   for (const id of ['plan', 'tabs']) $(id).classList.add('hide');
   for (const id of ['navTop', 'navBot', 'speed', 'navSide']) $(id).classList.remove('hide');
   $('btnOffroad').classList.toggle('hide', !sim);
-  layoutSide(); keepAwake(); $('spot').classList.add('hide'); spotMarkers.forEach((m) => m.getElement().style.display = 'none'); (S.via || []).forEach((v) => v.passed = false); say(sim ? 'Prova del percorso avviata.' : 'Partiamo. Buon viaggio!');
+  layoutSide(); keepAwake(); setData('alts', empty); $('spot').classList.add('hide'); spotMarkers.forEach((m) => m.getElement().style.display = 'none'); (S.via || []).forEach((v) => v.passed = false); say(sim ? 'Prova del percorso avviata.' : 'Partiamo. Buon viaggio!');
   if (S.route && !free) me.setLngLat(S.route.shape[0]).addTo(map);
   $('navTop').classList.toggle('hide', !!free); $('dash').classList.toggle('hide', !free);
   if (free) { $('nEta').textContent = '–'; $('nLeft').textContent = '–'; $('nCurv').textContent = '–'; setTimeout(dashPlace, 50); }
@@ -795,7 +842,7 @@ function stopNav(arrived) {
   try { wake && wake.release(); } catch (e) {} wake = null;
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   for (const id of ['navTop', 'navBot', 'speed', 'navSide', 'dash']) $(id).classList.add('hide');
-  setData('back', empty); spotMarkers.forEach((m) => m.getElement().style.display = '');
+  setData('back', empty); spotMarkers.forEach((m) => m.getElement().style.display = ''); me.remove(); if (S.alts && S.alts.length) drawAlts();
   map.easeTo({ bearing: 0, pitch: 0, duration: 400 });
   if (S.track.length > 5 && S.dist > 300) saveTrip();
   if (arrived) showArrive(); else showTab('plan');
@@ -1011,7 +1058,7 @@ $('moto').addEventListener('click', (e) => {
   P[k] = Math.max(min, Math.round((P[k] + d) * 100) / 100); store.set('cm_profile', P); renderMoto(); showResult();
 });
 for (const [id, k] of [['pName', 'name'], ['pCName', 'cname'], ['pCPhone', 'cphone']]) $(id).addEventListener('input', (e) => { P[k] = e.target.value; store.set('cm_profile', P); });
-$('tCams').onclick = () => { P.cams = !P.cams; store.set('cm_profile', P); renderMoto(); if (S.route) loadCams(); };
+$('tCams').onclick = () => { P.cams = !P.cams; store.set('cm_profile', P); renderMoto(); if (S.route) loadExtras(); };
 $('tVoice').onclick = () => { P.voice = !P.voice; store.set('cm_profile', P); renderMoto(); };
 
 
